@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --no-turbopack --yes)",
+      "Bash(npm install *)",
+      "Bash(npx shadcn@latest add card dialog badge select input label textarea separator avatar dropdown-menu sonner)",
+      "Bash(npx shadcn@latest add tabs popover calendar)",
+      "Bash(npx tsc *)",
+      "Bash(node -e \"const t = require\\('@base-ui/react/select'\\); console.log\\(Object.keys\\(t.Select\\)\\)\")",
+      "Bash(node -e ' *)",
+      "Bash(npm run *)",
+      "Bash(gh repo *)"
+    ]
+  }
+}
