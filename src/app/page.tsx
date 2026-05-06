@@ -1,200 +1,139 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useStore } from "@/lib/store";
-import { PRIORITY_COLORS, PRIORITY_LABELS, STATUS_LABELS } from "@/lib/types";
-import { TaskDialog } from "@/components/task-dialog";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Plus, AlertCircle, Clock, CheckCircle2, ListTodo } from "lucide-react";
-import { format, isPast, parseISO, isToday, isTomorrow } from "date-fns";
-import { ko } from "date-fns/locale";
-import { cn } from "@/lib/utils";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import type { Tables } from "@/lib/database.types";
 
-export default function DashboardPage() {
-  const { tasks, members } = useStore();
-  const [addOpen, setAddOpen] = useState(false);
+type Task = Tables<"tasks">;
 
-  const stats = useMemo(() => ({
-    total: tasks.length,
-    todo: tasks.filter((t) => t.status === "todo").length,
-    inProgress: tasks.filter((t) => t.status === "in_progress").length,
-    done: tasks.filter((t) => t.status === "done").length,
-    overdue: tasks.filter(
-      (t) => t.dueDate && t.status !== "done" && isPast(parseISO(t.dueDate))
-    ).length,
-  }), [tasks]);
+export default function HomePage() {
+  const router = useRouter();
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [title, setTitle] = useState("");
+  const [email, setEmail] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
-  const urgentTasks = useMemo(
-    () =>
-      tasks
-        .filter((t) => t.status !== "done" && (t.priority === "urgent" || t.priority === "high"))
-        .slice(0, 5),
-    [tasks]
-  );
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      setEmail(data.user?.email ?? null);
+    });
+  }, []);
 
-  const dueSoonTasks = useMemo(
-    () =>
-      tasks
-        .filter(
-          (t) =>
-            t.dueDate &&
-            t.status !== "done" &&
-            (isToday(parseISO(t.dueDate)) ||
-              isTomorrow(parseISO(t.dueDate)) ||
-              isPast(parseISO(t.dueDate)))
-        )
-        .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
-        .slice(0, 5),
-    [tasks]
-  );
+  function handleLogout() {
+    startTransition(async () => {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      router.push("/login");
+    });
+  }
 
-  const memberWorkload = useMemo(
-    () =>
-      members
-        .map((m) => ({
-          ...m,
-          active: tasks.filter(
-            (t) => t.assigneeId === m.id && t.status !== "done"
-          ).length,
-        }))
-        .sort((a, b) => b.active - a.active),
-    [members, tasks]
-  );
+  async function load() {
+    const res = await fetch("/api/tasks");
+    if (res.ok) setTasks(await res.json());
+  }
+
+  useEffect(() => { load(); }, []);
+
+  function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    startTransition(async () => {
+      await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      setTitle("");
+      await load();
+    });
+  }
+
+  function handleToggle(task: Task) {
+    startTransition(async () => {
+      await fetch(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: task.status === "done" ? "todo" : "done" }),
+      });
+      await load();
+    });
+  }
+
+  function handleDelete(id: string) {
+    startTransition(async () => {
+      await fetch(`/api/tasks/${id}`, { method: "DELETE" });
+      await load();
+    });
+  }
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">대시보드</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            {format(new Date(), "yyyy년 M월 d일 EEEE", { locale: ko })}
-          </p>
-        </div>
-        <Button onClick={() => setAddOpen(true)} className="gap-2">
-          <Plus className="w-4 h-4" />
-          새 일감
-        </Button>
+    <div className="max-w-lg mx-auto py-12 px-4">
+      <div className="flex items-center justify-end gap-3 mb-6">
+        {email && <span className="text-sm text-gray-600">{email}</span>}
+        <button
+          onClick={handleLogout}
+          disabled={isPending}
+          className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+        >
+          로그아웃
+        </button>
       </div>
+      <h1 className="text-2xl font-bold mb-1">일감</h1>
+      <p className="text-sm text-gray-400 mb-6">내가 만들거나 내게 배정된 일감만 표시됩니다.</p>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        {[
-          { label: "전체 일감", value: stats.total, icon: ListTodo, color: "text-gray-700 bg-gray-50 border-gray-200" },
-          { label: "진행 중", value: stats.inProgress, icon: Clock, color: "text-blue-700 bg-blue-50 border-blue-200" },
-          { label: "완료", value: stats.done, icon: CheckCircle2, color: "text-green-700 bg-green-50 border-green-200" },
-          { label: "기한 초과", value: stats.overdue, icon: AlertCircle, color: "text-red-700 bg-red-50 border-red-200" },
-        ].map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className={cn("rounded-xl border p-4 flex items-center gap-3", color)}>
-            <Icon className="w-5 h-5 shrink-0" />
-            <div>
-              <p className="text-2xl font-bold">{value}</p>
-              <p className="text-xs opacity-70">{label}</p>
-            </div>
-          </div>
+      <form onSubmit={handleAdd} className="flex gap-2 mb-6">
+        <input
+          className="flex-1 border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-400"
+          placeholder="새 일감 제목"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          disabled={isPending}
+        />
+        <button
+          type="submit"
+          disabled={isPending || !title.trim()}
+          className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg disabled:opacity-50 hover:bg-indigo-700 transition-colors"
+        >
+          추가
+        </button>
+      </form>
+
+      <ul className="space-y-2">
+        {tasks.map((task) => (
+          <li
+            key={task.id}
+            className="flex items-center gap-3 bg-white border rounded-lg px-4 py-3"
+          >
+            <input
+              type="checkbox"
+              checked={task.status === "done"}
+              onChange={() => handleToggle(task)}
+              disabled={isPending}
+              className="w-4 h-4 accent-indigo-600 cursor-pointer"
+            />
+            <span
+              className={`flex-1 text-sm ${
+                task.status === "done" ? "line-through text-gray-400" : "text-gray-800"
+              }`}
+            >
+              {task.title}
+            </span>
+            <button
+              onClick={() => handleDelete(task.id)}
+              disabled={isPending}
+              className="text-gray-300 hover:text-red-500 transition-colors text-xs disabled:opacity-50"
+              aria-label="삭제"
+            >
+              ✕
+            </button>
+          </li>
         ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Urgent tasks */}
-        <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-4">
-          <h2 className="text-sm font-semibold text-gray-700 mb-3">우선 처리 일감</h2>
-          {urgentTasks.length === 0 ? (
-            <p className="text-sm text-gray-400 py-6 text-center">우선 처리할 일감이 없습니다 🎉</p>
-          ) : (
-            <div className="space-y-2">
-              {urgentTasks.map((task) => {
-                const assignee = members.find((m) => m.id === task.assigneeId);
-                return (
-                  <div
-                    key={task.id}
-                    className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 transition-colors"
-                  >
-                    <Badge
-                      className={cn(
-                        "text-xs font-medium px-1.5 py-0.5 rounded shrink-0",
-                        PRIORITY_COLORS[task.priority]
-                      )}
-                    >
-                      {PRIORITY_LABELS[task.priority]}
-                    </Badge>
-                    <span className="text-sm text-gray-800 flex-1 truncate">{task.title}</span>
-                    <span className="text-xs text-gray-400 shrink-0">{STATUS_LABELS[task.status]}</span>
-                    {assignee && (
-                      <span
-                        className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
-                        style={{ backgroundColor: assignee.color }}
-                        title={assignee.name}
-                      >
-                        {assignee.name[0]}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Due soon + Workload */}
-        <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <h2 className="text-sm font-semibold text-gray-700 mb-3">마감 임박</h2>
-            {dueSoonTasks.length === 0 ? (
-              <p className="text-sm text-gray-400 py-4 text-center">마감 임박 일감 없음</p>
-            ) : (
-              <div className="space-y-2">
-                {dueSoonTasks.map((task) => {
-                  const isOverdue = isPast(parseISO(task.dueDate!));
-                  const dueLabel = isOverdue
-                    ? "기한 초과"
-                    : isToday(parseISO(task.dueDate!))
-                    ? "오늘"
-                    : "내일";
-                  return (
-                    <div key={task.id} className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "text-xs font-medium px-1.5 py-0.5 rounded shrink-0",
-                          isOverdue
-                            ? "bg-red-100 text-red-700"
-                            : "bg-orange-100 text-orange-700"
-                        )}
-                      >
-                        {dueLabel}
-                      </span>
-                      <span className="text-xs text-gray-700 truncate">{task.title}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white rounded-xl border border-gray-200 p-4">
-            <h2 className="text-sm font-semibold text-gray-700 mb-3">팀원 현황</h2>
-            <div className="space-y-2">
-              {memberWorkload.map((m) => (
-                <div key={m.id} className="flex items-center gap-2">
-                  <span
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
-                    style={{ backgroundColor: m.color }}
-                  >
-                    {m.name[0]}
-                  </span>
-                  <span className="text-xs text-gray-700 flex-1">{m.name}</span>
-                  <span className="text-xs text-gray-400">{m.active}개 진행</span>
-                </div>
-              ))}
-              {members.length === 0 && (
-                <p className="text-sm text-gray-400 text-center py-2">팀원 없음</p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <TaskDialog open={addOpen} onClose={() => setAddOpen(false)} />
+        {tasks.length === 0 && (
+          <li className="text-center text-sm text-gray-400 py-8">일감이 없습니다</li>
+        )}
+      </ul>
     </div>
   );
 }

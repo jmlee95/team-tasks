@@ -9,7 +9,22 @@
       "Bash(node -e \"const t = require\\('@base-ui/react/select'\\); console.log\\(Object.keys\\(t.Select\\)\\)\")",
       "Bash(node -e ' *)",
       "Bash(npm run *)",
-      "Bash(gh repo *)"
+      "Bash(gh repo *)",
+      "PowerShell(Join-Path *)",
+      "mcp__plugin_supabase_supabase__list_projects",
+      "mcp__plugin_supabase_supabase__get_project_url",
+      "mcp__plugin_supabase_supabase__get_publishable_keys",
+      "mcp__plugin_supabase_supabase__generate_typescript_types",
+      "Bash(node *)",
+      "Skill(claude-hud:setup)",
+      "PowerShell(cmd /c \"dir /a /s C:\\\\Users\\\\User\\\\.claude\\\\plugins\\\\cache\")",
+      "PowerShell(cmd /c \"dir /a /s C:\\\\Users\\\\User\\\\.claude\\\\plugins\\\\claude-hud\")",
+      "PowerShell(cmd /c \"dir C:\\\\Users\\\\User\\\\.claude\\\\plugins\\\\cache\\\\claude-hud\\\\claude-hud\")",
+      "PowerShell([System.IO.Directory]::GetDirectories\\(\"C:\\\\Users\\\\User\\\\.claude\\\\plugins\\\\cache\\\\claude-hud\\\\claude-hud\"\\))",
+      "PowerShell(Get-Process *)",
+      "Bash(echo \"PID: $!\")",
+      "Bash(taskkill /PID 4060 /F)",
+      "PowerShell(taskkill *)"
     ]
   }
 }

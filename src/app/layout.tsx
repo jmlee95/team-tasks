@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
-import { Sidebar } from "@/components/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 
 const geist = Geist({ subsets: ["latin"] });
@@ -19,12 +18,9 @@ export default function RootLayout({
   return (
     <html lang="ko">
       <body className={`${geist.className} bg-gray-50 min-h-screen`}>
-        <div className="flex h-screen overflow-hidden">
-          <Sidebar />
-          <main className="flex-1 overflow-y-auto">
-            {children}
-          </main>
-        </div>
+        <main className="min-h-screen">
+          {children}
+        </main>
         <Toaster position="bottom-right" richColors />
       </body>
     </html>
